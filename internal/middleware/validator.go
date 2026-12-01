@@ -5,8 +5,10 @@ import (
 	"context"
 	"crypto/tls"
 	"encoding/json"
+	"errors"
 	"io"
 	"mime/multipart"
+	"net/http"
 	"net/url"
 	"reflect"
 	"time"
@@ -147,11 +149,22 @@ func (r *validatorContext) readBody() ([]byte, error) {
 	b, err := io.ReadAll(r.c.BodyReader())
 	// La deadline di lettura viene tolta perché il body è già in memoria: da qui in poi
 	// nessun handler deve più aspettare la rete.
-	if derr := r.c.SetReadDeadline(time.Time{}); derr != nil {
+	if derr := clearReadDeadline(r.c); derr != nil {
 		log.Warn().Err(derr).Msg("rimozione della read deadline fallita")
 	}
 	r.buf, r.readErr, r.br = b, err, bytes.NewReader(b)
 	return b, err
+}
+
+// clearReadDeadline toglie la read deadline della connessione. Un writer che le deadline non le
+// supporta (http.ErrNotSupported) non è un guasto: non c'è una connessione, quindi non c'è nulla da
+// togliere. È il caso di ogni tools/call MCP, che huma esegue su un httptest.ResponseRecorder, e
+// senza questa distinzione ogni chiamata a un tool con un body lasciava un Warn nel log.
+func clearReadDeadline(c huma.Context) error {
+	if err := c.SetReadDeadline(time.Time{}); err != nil && !errors.Is(err, http.ErrNotSupported) {
+		return err
+	}
+	return nil
 }
 
 func (r *validatorContext) BodyReader() io.Reader {
