@@ -40,6 +40,8 @@ type Config struct {
 	DevelopMode bool           `yaml:"develop-mode"  mapstructure:"develop-mode"  json:"develop-mode"`
 	Proxy       []*ProxyConfig `yaml:"proxy"   mapstructure:"proxy"   json:"proxy"`
 	OpenApi     *OpenApiConfig `yaml:"openapi" mapstructure:"openapi" json:"openapi"`
+	// Mcp accende l'endpoint MCP (vedi mcp.go). Assente = spento.
+	Mcp *McpConfig `yaml:"mcp" mapstructure:"mcp" json:"mcp"`
 }
 
 // Default del server HTTP pubblico (vedi Config).

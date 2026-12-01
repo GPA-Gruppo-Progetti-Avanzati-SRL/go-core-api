@@ -314,6 +314,57 @@ Sono registrati direttamente su chi: niente auth, e non appaiono nella spec Open
 
 ---
 
+## MCP (Model Context Protocol)
+
+Con huma v2.41 le operazioni dell'API possono essere esposte anche come **tool MCP** per i client LLM,
+su `POST /mcp` (Streamable HTTP). Il tool **non** è un secondo handler: una `tools/call` viene
+ricostruita come richiesta HTTP verso la rotta REST e rimandata dentro lo stesso router. Handler,
+business, validazione, middleware, `ManageBusinessError` e `DefaultResponses` sono quindi quelli della
+rotta, e un errore applicativo arriva al modello con la stessa forma `DefaultError`.
+
+L'opt-in è doppio. Senza il blocco `mcp:` nella config non c'è nessun endpoint. Con il blocco,
+diventano tool **solo** le operazioni marcate con `coreapi.Tool`:
+
+```go
+coreapi.RegisterWithBusiness(r, b, coreapi.Tool(getPersonOp), handler)   // REST + MCP
+coreapi.RegisterWithBusiness(r, b, getPersonOp, handler)                 // solo REST
+
+coreapi.Tool(op, coreapi.ToolName("leggi_persona"), coreapi.ToolDescription("..."))
+```
+
+| Voglio… | Cosa cambia nel `register.go` |
+|---|---|
+| solo REST | niente |
+| REST + MCP | `op` → `coreapi.Tool(op)` |
+| tornare solo REST | si toglie `coreapi.Tool(...)` |
+| tool non documentato nell'OpenAPI | `coreapi.Tool(op)` con `Hidden: true`: la rotta HTTP esiste comunque, perché il tool la usa |
+
+Non esiste un'operazione raggiungibile **solo** via MCP, ed è voluto: è ciò che fa valere le stesse
+regole sulle due porte. Il nome del server MCP è `core.AppName`, la versione `core.BuildVersion`.
+
+```yaml
+config:
+  services:
+    api:
+      mcp:
+        path: /mcp                        # default; scrivere almeno un campo (vedi sotto)
+        public-url: https://api.example.com   # consigliato in prod (Warn al boot se assente)
+        instructions: "..."               # guida d'uso restituita al client
+        allowed-origins: []               # vuoto = qualsiasi Origin
+```
+
+**Il blocco va scritto con almeno un campo.** viper legge `mcp: {}` come blocco assente, e MCP resta
+spento senza alcun segnale. Per accenderlo con i default basta `mcp: { path: /mcp }`.
+
+**Limiti noti.**
+- Chi chiama via MCP è un modello, non un utente identificato: non porta `X-Roles`/`X-User`. In
+  un'app con il middleware di `go-core-auth` acceso, quindi, `/mcp` e i tool rispondono 403. Per ora
+  MCP si usa nelle app senza autorizzazione.
+- huma isola il context della chiamata interna, quindi la trace del tool non è collegata a quella di
+  `/mcp`.
+
+---
+
 ## Configurazione
 
 ```yaml
@@ -328,6 +379,7 @@ config:
       write-timeout: 2m              # default 2m   (da alzare per download/streaming lunghi)
       max-body-bytes: 10485760       # default 10 MiB (negativo = nessun limite)
       develop-mode: false            # true = /openapi + endpoint di discovery
+      mcp: { path: /mcp }            # assente = MCP spento; {} vuoto vale assente (vedi "MCP")
       max-header-value-count: 0      # 0 = default net/http (500)
       openapi:
         api-name: my-service

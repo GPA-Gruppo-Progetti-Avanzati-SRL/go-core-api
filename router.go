@@ -67,6 +67,12 @@ func newRouter(cm *chi.Mux, cfg *Config) *Router {
 
 	r.Api = humachi.New(cm, config)
 
+	// Prima di ogni registrazione (opem, middleware, rotte dell'app): il wrapper ritornato da
+	// attachMCP è ciò che vede anche le operazioni Hidden marcate come tool.
+	if cfg.Mcp != nil {
+		r.Api = attachMCP(r.Api, cfg.Mcp)
+	}
+
 	// Endpoint di discovery: abilitati solo in develop-mode.
 	// Registrati su chi direttamente: no auth, non appaiono nell'OpenAPI spec.
 	if cfg.DevelopMode {
