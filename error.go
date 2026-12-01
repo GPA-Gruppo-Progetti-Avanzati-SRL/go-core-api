@@ -7,6 +7,7 @@ import (
 
 	apierrors "github.com/GPA-Gruppo-Progetti-Avanzati-SRL/go-core-api/internal/errors"
 	"github.com/GPA-Gruppo-Progetti-Avanzati-SRL/go-core-app"
+	"github.com/GPA-Gruppo-Progetti-Avanzati-SRL/tpm-common/util"
 	"github.com/danielgtaylor/huma/v2"
 )
 
@@ -66,8 +67,14 @@ func installErrorHandler() {
 		if len(errs) > 0 {
 			err := errs[0]
 			var ev *core.Error
+			var te util.TpmError
+			if !errors.As(err, &ev) && errors.As(err, &te) {
+				// Un util.TpmError di una libreria tpm-* ritornato dall'handler: core.FromTpm gli
+				// conserva status e codice, invece di farlo uscire come un 500 generico.
+				ev = core.FromTpm(err)
+			}
 			switch {
-			case errors.As(err, &ev):
+			case ev != nil:
 				// Lo status del core.Error vince, ma solo se è uno status d'errore: un core.Error
 				// costruito con 0 o 200 farebbe uscire una risposta d'errore con un 200.
 				st := ev.StatusCode

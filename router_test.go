@@ -4,7 +4,10 @@ import (
 	"context"
 
 	"encoding/json"
+	"errors"
+
 	core "github.com/GPA-Gruppo-Progetti-Avanzati-SRL/go-core-app"
+	"github.com/GPA-Gruppo-Progetti-Avanzati-SRL/tpm-common/util"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -305,4 +308,19 @@ func TestManageBusinessError_ConservaLoStatus(t *testing.T) {
 	_ = newRouter(chi.NewRouter(), &Config{})
 	assert.Equal(t, 422, huma.NewError(409, "x", core.BusinessError().WithCode("X")).GetStatus(),
 		"lo status è quello del core.Error, non quello passato a NewError")
+}
+
+// Un TpmError ritornato da un handler esce come DefaultError col suo status e il suo codice, non
+// come un 500 generico; il message è il testo dell'errore, senza il prefisso [categoria:codice].
+func TestNewError_TpmErrorDiventaDefaultError(t *testing.T) {
+	_ = newRouter(chi.NewRouter(), &Config{})
+	tpm := util.NewTpmError(errors.New("conflitto"), util.WithStatusCode(409),
+		util.WithErrCode("TPM-CONFLICT"), util.WithCategory("tpm-mongo-common"))
+	se := huma.NewError(500, "x", tpm)
+	de, ok := se.(*DefaultError)
+	require.True(t, ok, "atteso un *DefaultError, ottenuto %T", se)
+	assert.Equal(t, 409, de.GetStatus())
+	assert.Equal(t, "TPM-CONFLICT", de.Code)
+	assert.Equal(t, "tpm-mongo-common", de.Ambit)
+	assert.Equal(t, "conflitto", de.Message)
 }
