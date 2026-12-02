@@ -235,6 +235,13 @@ ed è voluto: 400 è un input malformato, 422 resta lo status degli errori di bu
 (`core.BusinessError`), e i due casi chiedono al client cose diverse. La conversione si installa una
 volta sola per processo, anche con più router.
 
+**Errori di una libreria tpm-\*.** Un `util.TpmError` (tpm-common) che un handler ritorna così com'è
+esce come `DefaultError` con il **suo** status e il suo codice, invece di un 500 generico: la
+conversione passa da `core.FromTpm`, che mette la categoria del TpmError in `ambit` (salvo
+`fatal`/`system`/`error`, che restano l'`AppName`) e come `message` il testo dell'errore avvolto, senza
+il prefisso `[categoria:codice]` di `TpmError.Error()`. Nel business la strada resta convertirlo
+prima con `core.FromTpm(err)` e ritornare un `*core.Error`.
+
 ---
 
 ## Paginazione
@@ -362,6 +369,8 @@ spento senza alcun segnale. Per accenderlo con i default basta `mcp: { path: /mc
   MCP si usa nelle app senza autorizzazione.
 - huma isola il context della chiamata interna, quindi la trace del tool non è collegata a quella di
   `/mcp`.
+- La chiamata interna gira su un `httptest.ResponseRecorder`, che non ha deadline di connessione: il
+  validator lo sa (`http.ErrNotSupported` non è un guasto) e non logga più un Warn per ogni tool con body.
 
 ---
 
